@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Живой клик · Кубик задач</title>
+<style>
+  :root{
+    --bg:#0e0e16; --panel:#181825; --panel2:#1e1e2e; --line:#313244;
+    --text:#cdd6f4; --muted:#a6adc8; --dim:#6c7086;
+    --yellow:#f9e2af; --green:#a6e3a1; --blue:#89b4fa; --red:#f38ba8;
+    --radius:14px;
+    --bg-image: url('hand.jpg');
+    --depth-tint: 137,180,250;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    line-height:1.45; overflow-x:hidden;
+  }
+
+  /* === ГЛУБИНА (статичная) === */
+  .depth{position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden;}
+  .depth-fallback{
+    position:absolute; inset:-4%;
+    background:
+      radial-gradient(60% 50% at 70% 40%, rgba(137,180,250,.14), transparent 70%),
+      radial-gradient(40% 40% at 30% 60%, rgba(249,226,175,.10), transparent 70%),
+      linear-gradient(135deg, #10101a 0%, #151522 45%, #0e0e16 100%);
+  }
+  .depth-img{
+    position:absolute; inset:-4%;
+    background-image:var(--bg-image);
+    background-size:cover; background-position:center;
+    opacity:.26; filter:blur(1.5px) brightness(.8) contrast(1.05);
+    transform:scaleX(-1);
+  }
+  .depth-vignette{
+    position:absolute; inset:0;
+    background:
+      radial-gradient(70% 60% at 50% 35%, rgba(14,14,22,0) 0%, rgba(14,14,22,.55) 70%, rgba(14,14,22,.92) 100%),
+      linear-gradient(180deg, rgba(14,14,22,.85) 0%, rgba(14,14,22,.25) 35%, rgba(14,14,22,.9) 100%);
+  }
+  .depth-glow{
+    position:absolute; inset:0;
+    background:radial-gradient(420px 320px at var(--mx,50%) var(--my,40%),
+      rgba(var(--depth-tint), .18) 0%, rgba(var(--depth-tint),0) 65%);
+  }
+  .grain{
+    position:absolute; inset:0; opacity:.06; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  @media(max-width:900px){
+    .depth-img{transform:none; opacity:.16;}
+  }
+
+  .wrap{position:relative; z-index:1; max-width:1040px; margin:0 auto; padding:28px 18px 60px;}
+  header.hero{display:grid; grid-template-columns:1.1fr .9fr; gap:22px; align-items:center; margin-bottom:26px;}
+  @media(max-width:820px){ header.hero{grid-template-columns:1fr} }
+  .hero h1{font-size:34px; margin:0 0 8px; letter-spacing:-.5px;}
+  .hero h1 span{color:var(--yellow)}
+  .hero p{color:var(--muted); margin:0 0 14px; font-size:15px;}
+  .badge{display:inline-block; background:rgba(30,30,46,.7); border:1px solid var(--line); color:var(--yellow);
+    padding:4px 10px; border-radius:999px; font-size:12px; margin-bottom:10px; backdrop-filter:blur(6px);}
+  .hero-cta{display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;}
+  .btn{border:none; border-radius:10px; padding:10px 16px; font-weight:700; cursor:pointer; font-size:14px;
+    transition:transform .12s ease, box-shadow .12s ease, filter .12s ease;}
+  .btn:hover{transform:translateY(-1px)}
+  .btn:active{transform:translateY(0) scale(.98)}
+  .btn-main{background:var(--yellow); color:#11111b;}
+  .btn-ghost{background:rgba(30,30,46,.8); color:var(--text); border:1px solid var(--line); backdrop-filter:blur(6px);}
+  .btn-main:hover{filter:brightness(1.06)} .btn-ghost:hover{background:#262637}
+
+  .cube-loop{display:flex; justify-content:center; align-items:center; perspective:800px; min-height:220px;}
+  .loop-scene{width:150px; height:150px; position:relative; transform-style:preserve-3d; animation:spin 9s infinite linear;}
+  .face{position:absolute; width:150px; height:150px; display:grid; grid-template-columns:repeat(3,1fr);
+    gap:4px; padding:6px; border-radius:12px; background:rgba(12,12,20,.85); border:1px solid var(--line);}
+  .face .cell{border-radius:6px; opacity:.25; transition:opacity .3s, transform .3s;}
+  .face.y .cell{background:var(--yellow)} .face.g .cell{background:var(--green)} .face.b .cell{background:var(--blue)}
+  .face.front{transform:translateZ(75px)}
+  .face.right{transform:rotateY(90deg) translateZ(75px)}
+  .face.top{transform:rotateX(90deg) translateZ(75px)}
+  .face.left{transform:rotateY(-90deg) translateZ(75px)}
+  .face.bottom{transform:rotateX(-90deg) translateZ(75px)}
+  .face.back{transform:rotateY(180deg) translateZ(75px)}
+  .face.y .cell:nth-child(1){animation:pop 9s infinite}
+  .face.y .cell:nth-child(2){animation:pop 9s infinite .3s}
+  .face.y .cell:nth-child(3){animation:pop 9s infinite .6s}
+  .face.g .cell:nth-child(1){animation:pop 9s infinite 3s}
+  .face.g .cell:nth-child(2){animation:pop 9s infinite 3.3s}
+  .face.g .cell:nth-child(3){animation:pop 9s infinite 3.6s}
+  .face.b .cell:nth-child(1){animation:pop 9s infinite 6s}
+  .face.b .cell:nth-child(2){animation:pop 9s infinite 6.3s}
+  .face.b .cell:nth-child(3){animation:pop 9s infinite 6.6s}
+  @keyframes pop{0%,100%{opacity:.25; transform:scale(1)}6%{opacity:1; transform:scale(1.06)}18%{opacity:1; transform:scale(1)}30%{opacity:.25; transform:scale(1)}}
+  @keyframes spin{0%{transform:rotateX(-18deg) rotateY(0deg)}100%{transform:rotateX(-18deg) rotateY(360deg)}}
+
+  .board{display:grid; grid-template-columns:1fr 1.05fr; gap:20px; align-items:start;}
+  @media(max-width:900px){ .board{grid-template-columns:1fr} }
+  .cube-panel{background:rgba(24,24,37,.78); backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:var(--radius); padding:16px;}
+  .cube-title{display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;}
+  .cube-title h2{font-size:18px; margin:0;}
+  .legend{display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--muted);}
+  .legend i{display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px;}
+  .legend .ly{background:var(--yellow)} .legend .lg{background:var(--green)} .legend .lb{background:var(--blue)}
+
+  .cube{display:grid; grid-template-columns:repeat(3,1fr); gap:10px;}
+  .tile{position:relative; border-radius:6px; padding:12px 10px; min-height:92px;
+    background:rgba(30,30,46,.85); border:1px solid var(--line); cursor:pointer;
+    transition:transform .16s ease, box-shadow .16s ease, background .16s ease, border-color .16s ease;
+    display:flex; flex-direction:column; justify-content:space-between; text-align:left; color:var(--text);}
+  .tile:hover{transform:translateY(-3px) scale(1.015); box-shadow:0 10px 24px rgba(0,0,0,.4), 0 0 0 1px rgba(var(--depth-tint),.4) inset;}
+  .tile:active{transform:translateY(-1px) scale(.99)}
+  .tile .t-name{font-weight:700; font-size:13.5px; line-height:1.25;}
+  .tile .t-sub{font-size:11px; color:var(--dim); margin-top:6px;}
+  .tile .t-dot{width:10px; height:10px; border-radius:2px; margin-bottom:8px;}
+  .tile.y .t-dot{background:var(--yellow)} .tile.g .t-dot{background:var(--green)} .tile.b .t-dot{background:var(--blue)}
+  .tile.y{border-color:rgba(249,226,175,.35)} .tile.g{border-color:rgba(166,227,161,.35)} .tile.b{border-color:rgba(137,180,250,.35)}
+  .tile.selected{background:#262637; box-shadow:0 0 0 2px var(--yellow) inset;}
+  .tile.linked{outline:2px dashed var(--blue); outline-offset:2px;}
+  .tile .t-check{position:absolute; top:8px; right:8px; font-size:12px; color:var(--green); display:none;}
+  .tile.selected .t-check{display:block;}
+
+  /* Карточка: прямоугольные «подвижные» блоки */
+  .card-panel{background:rgba(24,24,37,.82); backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:6px; padding:16px; min-height:340px;
+    animation:cardIn .18s ease;}
+  @keyframes cardIn{from{opacity:.6; transform:translateY(6px)}to{opacity:1; transform:translateY(0)}}
+  .card-empty{color:var(--dim); font-size:14px; padding:30px 6px; text-align:center;}
+  .card-head{display:flex; justify-content:space-between; gap:10px; align-items:flex-start; margin-bottom:10px;}
+  .card-kicker{font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--yellow); font-weight:700;}
+  .card-title{font-size:20px; font-weight:800; margin:4px 0 0;}
+  .card-close{background:#1e1e2e; border:1px solid var(--line); color:var(--text); border-radius:4px; cursor:pointer; padding:4px 9px;
+    transition:transform .12s ease, background .12s ease;}
+  .card-close:hover{transform:translateX(2px); background:#262637}
+  .layer{border-radius:4px; padding:10px 12px; margin-bottom:8px; background:rgba(30,30,46,.9); border:1px solid var(--line);
+    transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease;}
+  .layer:hover{transform:translateX(4px); box-shadow:0 6px 16px rgba(0,0,0,.35), 0 0 0 1px rgba(var(--depth-tint),.35) inset;}
+  .layer .l-k{font-size:10.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; margin-bottom:4px; transition:letter-spacing .16s ease;}
+  .layer:hover .l-k{letter-spacing:.12em}
+  .layer .l-v{font-size:13.5px; color:var(--text);}
+  .layer.y{border-color:rgba(249,226,175,.4)} .layer.y .l-k{color:var(--yellow)}
+  .layer.g{border-color:rgba(166,227,161,.4)} .layer.g .l-k{color:var(--green)}
+  .layer.b{border-color:rgba(137,180,250,.4)} .layer.b .l-k{color:var(--blue)}
+  .layer.deep{background:rgba(15,15,24,.95);}
+  .chips{display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;}
+  .chip{background:#1e1e2e; border:1px solid var(--line); color:var(--blue); border-radius:4px;
+    padding:4px 10px; font-size:11.5px; cursor:pointer; transition:transform .12s ease, background .12s ease;}
+  .chip:hover{background:#262637; transform:translateY(-2px)}
+  .card-actions{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;}
+
+  .summary{margin-top:22px; background:rgba(24,24,37,.82); backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:var(--radius); padding:16px;}
+  .summary h3{margin:0 0 8px; font-size:17px;}
+  .summary .row{display:flex; gap:14px; flex-wrap:wrap; align-items:center;}
+  .pill{background:rgba(30,30,46,.9); border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:13px;}
+  .pill b{color:var(--yellow)}
+  .price{font-size:16px; font-weight:800; color:var(--green);}
+  form{display:grid; gap:10px; margin-top:14px;}
+  input, textarea{width:100%; background:rgba(30,30,46,.9); border:1px solid var(--line); color:var(--text);
+    border-radius:6px; padding:10px 12px; font-family:inherit; font-size:14px; transition:border-color .16s ease, box-shadow .16s ease;}
+  input:focus, textarea:focus{outline:none; border-color:rgba(var(--depth-tint),.7); box-shadow:0 0 0 3px rgba(var(--depth-tint),.15);}
+  textarea{min-height:80px; resize:vertical;}
+  label{font-size:12px; color:var(--muted);}
+  .how{margin-top:22px; display:grid; grid-template-columns:repeat(3,1fr); gap:12px;}
+  @media(max-width:820px){ .how{grid-template-columns:1fr} }
+  .how .step{background:rgba(24,24,37,.82); backdrop-filter:blur(10px); border:1px solid var(--line); border-radius:6px; padding:14px;
+    transition:transform .16s ease, box-shadow .16s ease;}
+  .how .step:hover{transform:translateY(-2px); box-shadow:0 8px 20px rgba(0,0,0,.3);}
+  .how .step b{color:var(--yellow);}
+  .foot{margin-top:26px; color:var(--dim); font-size:12px; text-align:center;}
+
+  /* === ЗВУКОВАЯ ПАНЕЛЬ === */
+  .sound-panel{margin-top:22px; background:rgba(24,24,37,.82); backdrop-filter:blur(10px);
+    border:1px solid var(--line); border-radius:var(--radius); padding:18px;}
+  .sound-head{display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px;}
+  .sound-head h3{margin:0; font-size:18px;}
+  .sound-sub{color:var(--muted); font-size:13px; margin-top:4px;}
+  .sound-actions{display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+  .style-select{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;}
+  .style-btn{background:rgba(30,30,46,.9); border:1px solid var(--line); color:var(--muted);
+    border-radius:6px; padding:6px 12px; font-size:12.5px; cursor:pointer;
+    transition:transform .12s ease, background .12s ease, color .12s ease;}
+  .style-btn:hover{transform:translateY(-1px)}
+  .style-btn.active{background:var(--yellow); color:#11111b; border-color:var(--yellow); font-weight:700;}
+  .pads{display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin:14px 0 8px;}
+  .pad{width:118px; height:118px; border-radius:50%; border:1px solid var(--line);
+    background:radial-gradient(circle at 35% 30%, #2a2a3d, #14141f 70%);
+    color:var(--text); cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:6px; transition:transform .12s, box-shadow .12s, border-color .12s; user-select:none;}
+  .pad:hover{border-color:rgba(var(--depth-tint),.6); box-shadow:0 0 22px rgba(var(--depth-tint),.18); transform:translateY(-2px)}
+  .pad:active, .pad.hit{transform:scale(.94); box-shadow:0 0 26px rgba(249,226,175,.35); border-color:var(--yellow);}
+  .pad .pad-name{font-weight:800; font-size:13px; letter-spacing:.04em;}
+  .pad .pad-key{font-size:10.5px; color:var(--dim); border:1px solid var(--line); border-radius:4px; padding:1px 7px;}
+  .sound-progress{height:6px; background:#1e1e2e; border-radius:999px; overflow:hidden; margin-top:10px; display:none;}
+  .sound-progress.active{display:block;}
+  .sound-progress > i{display:block; height:100%; width:0%; background:var(--yellow); transition:width .1s linear;}
+  .sound-hint{color:var(--dim); font-size:12px; text-align:center; margin-top:8px;}
+  @media(max-width:520px){
+    .pad{width:96px; height:96px;}
+    .pad .pad-name{font-size:11.5px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="depth" aria-hidden="true">
+  <div class="depth-fallback"></div>
+  <div class="depth-img"></div>
+  <div class="depth-vignette"></div>
+  <div class="depth-glow"></div>
+  <div class="grain"></div>
+</div>
+
+<div class="wrap">
+
+  <header class="hero">
+    <div>
+      <div class="badge">✦ Живой клик · интерактивная карта задач</div>
+      <h1>Собери свой <span>кубик задач</span></h1>
+      <p>Отметьте, где узкое место у вашего бизнеса — и увидьте, что именно я закрываю, как это устроено изнутри и что получается на выходе. Три направления, девять задач, живая вилка по прайсу.</p>
+      <div class="hero-cta">
+        <button class="btn btn-main" onclick="document.getElementById('board').scrollIntoView({behavior:'smooth'})">Покрутить кубик</button>
+        <a class="btn btn-ghost" href="https://volk1939-ivan.github.io/zhivoy-klik/" target="_blank" rel="noopener">Мой сайт</a>
+      </div>
+    </div>
+    <div class="cube-loop">
+      <div class="loop-scene" id="loopScene"></div>
+    </div>
+  </header>
+
+  <section class="board" id="board">
+    <div class="cube-panel">
+      <div class="cube-title">
+        <h2>Кубик задач 3×3</h2>
+        <div class="legend">
+          <span><i class="ly"></i>Сайт и заявки</span>
+          <span><i class="lg"></i>Текст и структура</span>
+          <span><i class="lb"></i>Инструменты</span>
+        </div>
+      </div>
+      <div class="cube" id="cube"></div>
+      <p style="color:var(--dim); font-size:12px; margin:12px 0 0;">
+        Клик по грани — откроется карточка задачи. «В паре с» подсветит связанную задачу на кубике. Отметьте «Мне это нужно» — грань соберётся.
+      </p>
+    </div>
+
+    <div class="card-panel" id="cardPanel">
+      <div class="card-empty">Нажмите на любую грань кубика — здесь появится разбор задачи: что устраняет, как устроено изнутри и с чем работает в паре.</div>
+    </div>
+  </section>
+
+  <section class="summary">
+    <h3>Ваш набор</h3>
+    <div class="row">
+      <span class="pill">Собрано: <b id="selCount">0</b> из 9</span>
+      <span class="pill">Ориентир по прайсу: <b class="price" id="priceLabel">0 ₽</b></span>
+      <button class="btn btn-ghost" id="resetBtn" type="button">Сбросить выбор</button>
+    </div>
+    <div id="selList" style="margin-top:10px; color:var(--muted); font-size:13px;"></div>
+
+    <form id="leadForm">
+      <label>Имя / компания</label>
+      <input id="fName" type="text" placeholder="Как к вам обращаться">
+      <label>Контакт (Telegram или e-mail)</label>
+      <input id="fContact" type="text" placeholder="@username или mail@example.com">
+      <label>Опишите задачу своими словами</label>
+      <textarea id="fTask" placeholder="Что нужно сделать, какие сроки, есть ли исходники..."></textarea>
+      <button class="btn btn-main" type="submit">Обсудить набор</button>
+    </form>
+  </section>
+
+  <section class="sound-panel">
+    <div class="sound-head">
+      <div>
+        <h3>Ударная панель</h3>
+        <div class="sound-sub">Выберите стиль, нажмите клавишу или сыграйте луп — нажмите ещё раз, чтобы остановить.</div>
+      </div>
+      <div class="sound-actions">
+        <button class="btn btn-main" id="playLoopBtn" type="button">▶ Сыграть за меня (30 сек)</button>
+        <button class="btn btn-ghost" id="downloadWavBtn" type="button">⬇ Скачать WAV</button>
+      </div>
+    </div>
+
+    <div class="style-select" id="styleSelect">
+      <button class="style-btn active" data-style="latina">Латина</button>
+      <button class="style-btn" data-style="hiphop">Хип-хоп</button>
+      <button class="style-btn" data-style="electro">Электро</button>
+    </div>
+
+    <div class="pads" id="pads">
+      <button class="pad" data-sound="kick"><span class="pad-name">БОЧКА</span><span class="pad-key">A</span></button>
+      <button class="pad" data-sound="snare"><span class="pad-name">МАЛЫЙ</span><span class="pad-key">S</span></button>
+      <button class="pad" data-sound="hat"><span class="pad-name">ХЭТ</span><span class="pad-key">D</span></button>
+      <button class="pad" data-sound="tom"><span class="pad-name">ТОМ</span><span class="pad-key">J</span></button>
+      <button class="pad" data-sound="crash"><span class="pad-name">КРЭШ</span><span class="pad-key">K</span></button>
+    </div>
+    <div class="sound-progress" id="soundProgress"><i></i></div>
+    <div class="sound-hint">Клавиатура: A / S / D / J / K. «Сыграть за меня» — луп выбранного стиля; повторное нажатие — стоп и сброс. «Скачать WAV» — сохранить луп.</div>
+  </section>
+
+  <section class="how">
+    <div class="step"><b>1.</b> Отмечаете задачи, которые нужны именно вам.</div>
+    <div class="step"><b>2.</b> Видите, из чего складывается работа и вилку по прайсу.</div>
+    <div class="step"><b>3.</b> Оставляете заявку — приходит на почту с вашим набором.</div>
+  </section>
+
+  <div class="foot">Живой клик · Давид · Telegram @wild_vollf · ilyamironu@mail.ru</div>
+</div>
+
+<script>
+/* ================== ДАННЫЕ ЗАДАЧ ================== */
+const TASKS = [
+  {id:'w1', dir:'y', name:'Визитка с формой', sub:'1 страница', price:3900,
+   what:'Одностраничная визитка с формой заявки на e-mail.',
+   fix:'Заявки теряются в личках и на словах; клиент не понимает, что вы делаете и сколько это стоит.',
+   how:'Структура: оффер → услуги → примеры → форма. Заявка приходит на почту с текстом, страницей отправки и временем.',
+   from:'Структурирование информации + чистый код.',
+   pair:['w2','t1']},
+  {id:'w2', dir:'y', name:'Сайт-визитка до 5 разделов', sub:'тексты + форма', price:7900,
+   what:'Сайт-визитка до 5 разделов с текстами и формой на почту.',
+   fix:'Нет единого места, где клиент видит услуги, примеры и может оставить заявку.',
+   how:'Разделы: оффер, услуги, примеры, о процессе, форма. Кнопка «Позвонить», поле «Телефон», уведомление о заявке.',
+   from:'Из визитки + текстов + формы.',
+   pair:['w1','t2','i2']},
+  {id:'w3', dir:'y', name:'Приём заявок на почту', sub:'к готовому сайту', price:1900,
+   what:'Подключение приёма заявок на e-mail к готовому сайту.',
+   fix:'Форма есть, но заявки не доходят или теряются.',
+   how:'Настройка отправки: текст, страница отправки, время. Без ботов и сложных меню.',
+   from:'Из чистого кода и почтового обработчика.',
+   pair:['w1','i1']},
+
+  {id:'t1', dir:'g', name:'Текст под задачу', sub:'1500–2000 знаков', price:800,
+   what:'Структурированный текст под задачу: лендинг, статья, сценарий.',
+   fix:'Есть смыслы, но нет структуры и ясного языка.',
+   how:'Заголовки, логика блоков, первый сильный абзац. Оформляю для вставки в документ.',
+   from:'Из структурирования информации.',
+   pair:['w1','t2']},
+  {id:'t2', dir:'g', name:'Структурирование информации', sub:'сложное → понятное', price:1500,
+   what:'Разбор сложной информации и сценариев в понятную структуру.',
+   fix:'Много деталей и терминов, клиент не понимает суть.',
+   how:'Декомпозиция на блоки, логика, заголовки, связки.',
+   from:'Из опыта 1,5+ года и работы с текстами.',
+   pair:['w2','t1']},
+  {id:'t3', dir:'g', name:'Сценарий / структура', sub:'видео, рассылка', price:1200,
+   what:'Сценарий или структура под формат: видео, рассылка, презентация.',
+   fix:'Есть идея, но нет плана и логики.',
+   how:'Блоки, хронометраж, переходы, финал с действием.',
+   from:'Из структурирования и текстов.',
+   pair:['t1','i2']},
+
+  {id:'i1', dir:'b', name:'Калькулятор стоимости', sub:'интерактив', price:4900,
+   what:'Калькулятор стоимости для сайта клиента.',
+   fix:'Клиент не понимает цену и боится спрашивать.',
+   how:'Поля → расчёт → понятная вилка. Без сложных меню.',
+   from:'Из чистого кода и логики прайса.',
+   pair:['w3','i2']},
+  {id:'i2', dir:'b', name:'Конструктор объявлений', sub:'Авито, Telegram', price:5900,
+   what:'Конструктор объявлений для Авито, Telegram, вакансий.',
+   fix:'Каждый раз собирать объявление с нуля долго.',
+   how:'Шаблон → поля → готовый текст.',
+   from:'Из структурирования и текстов.',
+   pair:['t3','i1']},
+  {id:'i3', dir:'b', name:'Пакет «сайт + инструмент»', sub:'выгоднее', price:8900,
+   what:'Сайт и интерактив вместе: калькулятор или конструктор.',
+   fix:'Разрозненные инструменты и сайт не связаны.',
+   how:'Сайт + инструмент в одном, минус 2 000 ₽ от суммы.',
+   from:'Из пакета услуг.',
+   pair:['w2','i1','i2']}
+];
+
+const byId = Object.fromEntries(TASKS.map(t => [t.id, t]));
+const cubeEl = document.getElementById('cube');
+const cardPanel = document.getElementById('cardPanel');
+let selected = new Set();
+let activeId = null;
+
+/* ================== КУБИК-ЛУП В ШАПКЕ ================== */
+(function buildLoop(){
+  const scene = document.getElementById('loopScene');
+  const faces = [['front','y'],['right','g'],['top','b'],['left','y'],['bottom','g'],['back','b']];
+  faces.forEach(([cls,color])=>{
+    const f = document.createElement('div');
+    f.className = 'face ' + cls + ' ' + color;
+    for(let i=0;i<9;i++){ const c=document.createElement('div'); c.className='cell'; f.appendChild(c); }
+    scene.appendChild(f);
+  });
+})();
+
+/* ================== КУБИК ЗАДАЧ ================== */
+function renderCube(){
+  cubeEl.innerHTML = '';
+  TASKS.forEach(t=>{
+    const b = document.createElement('button');
+    b.className = `tile ${t.dir}` + (selected.has(t.id)?' selected':'');
+    b.dataset.id = t.id;
+    b.innerHTML = `<span class="t-check">✔</span><span class="t-dot"></span>
+      <span><span class="t-name">${t.name}</span><span class="t-sub">${t.sub}</span></span>`;
+    b.onclick = () => openCard(t.id);
+    cubeEl.appendChild(b);
+  });
+  updateSummary();
+  updateDepth();
+}
+
+function openCard(id){
+  activeId = id;
+  const t = byId[id];
+  const colorClass = t.dir;
+  cardPanel.innerHTML = `
+    <div class="card-head">
+      <div>
+        <div class="card-kicker">${t.dir==='y'?'Сайт и заявки':t.dir==='g'?'Текст и структура':'Инструменты'}</div>
+        <div class="card-title">${t.name}</div>
+      </div>
+      <button class="card-close" onclick="closeCard()">✕</button>
+    </div>
+    <div class="layer ${colorClass}"><div class="l-k">Что это</div><div class="l-v">${t.what}</div></div>
+    <div class="layer ${colorClass} deep"><div class="l-k">Что устраняет</div><div class="l-v">${t.fix}</div></div>
+    <div class="layer ${colorClass}"><div class="l-k">Как устроено изнутри</div><div class="l-v">${t.how}</div></div>
+    <div class="layer ${colorClass} deep"><div class="l-k">Из чего вырастает</div><div class="l-v">${t.from}</div></div>
+    <div class="layer ${colorClass}">
+      <div class="l-k">В паре с</div>
+      <div class="chips">${t.pair.map(p=>`<span class="chip" data-pair="${p}">${byId[p].name}</span>`).join('')}</div>
+    </div>
+    <div class="card-actions">
+      <button class="btn btn-main" onclick="toggleSelect('${t.id}')">${selected.has(t.id)?'✔ Уже в наборе':'Мне это нужно'}</button>
+      <button class="btn btn-ghost" onclick="closeCard()">Закрыть</button>
+    </div>`;
+  cardPanel.querySelectorAll('.chip').forEach(ch=>{ ch.onclick = () => openCard(ch.dataset.pair); });
+  highlightById(id);
+}
+
+function closeCard(){
+  activeId = null;
+  cardPanel.innerHTML = `<div class="card-empty">Нажмите на любую грань кубика — здесь появится разбор задачи: что устраняет, как устроено изнутри и с чем работает в паре.</div>`;
+  document.querySelectorAll('.tile.linked').forEach(el=>el.classList.remove('linked'));
+}
+
+function highlightById(id){
+  document.querySelectorAll('.tile.linked').forEach(el=>el.classList.remove('linked'));
+  const el = document.querySelector(`.tile[data-id="${id}"]`);
+  if(el) el.classList.add('linked');
+}
+
+function toggleSelect(id){
+  if(selected.has(id)) selected.delete(id); else selected.add(id);
+  renderCube();
+  if(activeId) openCard(activeId);
+}
+
+function updateSummary(){
+  const n = selected.size;
+  document.getElementById('selCount').innerText = n;
+  let sum = 0;
+  const names = [];
+  selected.forEach(id=>{ const t = byId[id]; sum += t.price; names.push(t.name); });
+  document.getElementById('priceLabel').innerText = sum ? sum.toLocaleString('ru-RU') + ' ₽' : '0 ₽';
+  document.getElementById('selList').innerText = names.length ? 'Выбрано: ' + names.join(' · ') : 'Пока ничего не отмечено — нажмите на грани кубика.';
+}
+
+function updateDepth(){
+  const counts = {y:0,g:0,b:0};
+  selected.forEach(id => counts[byId[id].dir]++);
+  let dir = 'b';
+  if(counts.y >= counts.g && counts.y >= counts.b) dir='y';
+  else if(counts.g >= counts.y && counts.g >= counts.b) dir='g';
+  const tints = {y:'249,226,175', g:'166,227,161', b:'137,180,250'};
+  document.documentElement.style.setProperty('--depth-tint', tints[dir]);
+}
+
+document.getElementById('resetBtn').addEventListener('click', ()=>{
+  selected.clear();
+  renderCube();
+  if(activeId) closeCard();
+});
+
+window.addEventListener('mousemove', (e)=>{
+  document.documentElement.style.setProperty('--mx', e.clientX + 'px');
+  document.documentElement.style.setProperty('--my', e.clientY + 'px');
+});
+
+document.getElementById('leadForm').addEventListener('submit', (e)=>{
+  e.preventDefault();
+  const name = document.getElementById('fName').value.trim();
+  const contact = document.getElementById('fContact').value.trim();
+  const task = document.getElementById('fTask').value.trim();
+  const ids = [...selected];
+  const names = ids.map(id=>byId[id].name).join(', ') || 'не выбрано';
+  let sum = 0; ids.forEach(id=>sum += byId[id].price);
+  const body = `Заявка с кубика задач%0D%0A%0D%0AИмя: ${encodeURIComponent(name)}%0D%0AКонтакт: ${encodeURIComponent(contact)}%0D%0AЗадачи: ${encodeURIComponent(names)}%0D%0AОриентир: ${sum} ₽%0D%0A%0D%0AОписание: ${encodeURIComponent(task)}`;
+  window.location.href = `mailto:ilyamironu@mail.ru?subject=${encodeURIComponent('Заявка с кубика задач')}&body=${body}`;
+});
+
+/* ================== ЗВУКОВАЯ ПАНЕЛЬ (Web Audio) ================== */
+let audioCtx = null;
+function getCtx(){
+  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if(audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+let noiseBuffer = null;
+function getNoise(ctx){
+  if(noiseBuffer) return noiseBuffer;
+  const len = ctx.sampleRate * 2;
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for(let i=0;i<len;i++) data[i] = Math.random()*2-1;
+  noiseBuffer = buf;
+  return buf;
+}
+
+function playKick(ctx, when){
+  const t = when || ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(150, t);
+  osc.frequency.exponentialRampToValueAtTime(45, t + 0.14);
+  gain.gain.setValueAtTime(0.9, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t); osc.stop(t + 0.3);
+}
+function playSnare(ctx, when){
+  const t = when || ctx.currentTime;
+  const noise = ctx.createBufferSource();
+  noise.buffer = getNoise(ctx);
+  const nf = ctx.createBiquadFilter();
+  nf.type = 'highpass'; nf.frequency.value = 1200;
+  const ng = ctx.createGain();
+  ng.gain.setValueAtTime(0.55, t);
+  ng.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+  noise.connect(nf).connect(ng).connect(ctx.destination);
+  noise.start(t); noise.stop(t + 0.2);
+
+  const osc = ctx.createOscillator();
+  const og = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(190, t);
+  osc.frequency.exponentialRampToValueAtTime(120, t + 0.1);
+  og.gain.setValueAtTime(0.35, t);
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  osc.connect(og).connect(ctx.destination);
+  osc.start(t); osc.stop(t + 0.14);
+}
+function playHat(ctx, when){
+  const t = when || ctx.currentTime;
+  const noise = ctx.createBufferSource();
+  noise.buffer = getNoise(ctx);
+  const nf = ctx.createBiquadFilter();
+  nf.type = 'highpass'; nf.frequency.value = 7000;
+  const ng = ctx.createGain();
+  ng.gain.setValueAtTime(0.25, t);
+  ng.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+  noise.connect(nf).connect(ng).connect(ctx.destination);
+  noise.start(t); noise.stop(t + 0.08);
+}
+function playTom(ctx, when){
+  const t = when || ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(220, t);
+  osc.frequency.exponentialRampToValueAtTime(90, t + 0.25);
+  gain.gain.setValueAtTime(0.7, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t); osc.stop(t + 0.32);
+}
+function playCrash(ctx, when){
+  const t = when || ctx.currentTime;
+  const noise = ctx.createBufferSource();
+  noise.buffer = getNoise(ctx);
+  const nf = ctx.createBiquadFilter();
+  nf.type = 'highpass'; nf.frequency.value = 4000;
+  const ng = ctx.createGain();
+  ng.gain.setValueAtTime(0.4, t);
+  ng.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+  noise.connect(nf).connect(ng).connect(ctx.destination);
+  noise.start(t); noise.stop(t + 1.0);
+}
+
+const SOUNDS = { kick: playKick, snare: playSnare, hat: playHat, tom: playTom, crash: playCrash };
+
+/* Стили: Латина, Хип-хоп, Электро (16 шагов = 1 такт/сек) */
+const PATTERNS = {
+  latina: [
+    {s:0, k:'kick'}, {s:6, k:'kick'}, {s:10, k:'kick'},
+    {s:4, k:'snare'}, {s:12, k:'snare'}, {s:14, k:'snare'},
+    {s:0, k:'hat'}, {s:2, k:'hat'}, {s:4, k:'hat'}, {s:6, k:'hat'},
+    {s:8, k:'hat'}, {s:10, k:'hat'}, {s:12, k:'hat'}, {s:14, k:'hat'},
+    {s:3, k:'tom'}, {s:11, k:'tom'}
+  ],
+  hiphop: [
+    {s:0, k:'kick'}, {s:3, k:'kick'}, {s:8, k:'kick'}, {s:10, k:'kick'},
+    {s:4, k:'snare'}, {s:12, k:'snare'},
+    {s:0, k:'hat'}, {s:2, k:'hat'}, {s:4, k:'hat'}, {s:6, k:'hat'},
+    {s:8, k:'hat'}, {s:10, k:'hat'}, {s:12, k:'hat'}, {s:14, k:'hat'},
+    {s:15, k:'hat'},
+    {s:7, k:'tom'}
+  ],
+  electro: [
+    {s:0, k:'kick'}, {s:4, k:'kick'}, {s:8, k:'kick'}, {s:12, k:'kick'},
+    {s:4, k:'snare'}, {s:12, k:'snare'},
+    {s:0, k:'hat'}, {s:2, k:'hat'}, {s:4, k:'hat'}, {s:6, k:'hat'},
+    {s:8, k:'hat'}, {s:10, k:'hat'}, {s:12, k:'hat'}, {s:14, k:'hat'},
+    {s:6, k:'tom'}, {s:14, k:'tom'}
+  ]
+};
+
+let currentStyle = 'latina';
+
+document.querySelectorAll('.style-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.style-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    currentStyle = btn.dataset.style;
+  });
+});
+
+/* клик по пэдам */
+document.querySelectorAll('.pad').forEach(pad=>{
+  pad.addEventListener('click', ()=>{
+    const ctx = getCtx();
+    SOUNDS[pad.dataset.sound](ctx);
+    pad.classList.add('hit');
+    setTimeout(()=>pad.classList.remove('hit'), 140);
+  });
+});
+
+/* клавиатура A S D J K */
+const KEYMAP = { 'a':'kick', 's':'snare', 'd':'hat', 'j':'tom', 'k':'crash' };
+document.addEventListener('keydown', (e)=>{
+  const key = e.key.toLowerCase();
+  if(KEYMAP[key]){
+    const ctx = getCtx();
+    SOUNDS[KEYMAP[key]](ctx);
+    const pad = document.querySelector(`.pad[data-sound="${KEYMAP[key]}"]`);
+    if(pad){ pad.classList.add('hit'); setTimeout(()=>pad.classList.remove('hit'), 140); }
+  }
+});
+
+/* ================== ЛУП 30 СЕК + СТОП ПО ПОВТОРНОМУ НАЖАТИЮ ================== */
+const STEP = 0.0625;
+const TOTAL_SEC = 30;
+let loopPlaying = false;
+let loopTimer = null;
+let loopNodes = [];
+let loopGain = null;
+
+function stopLoop(resetUI = true){
+  loopPlaying = false;
+  if(loopTimer){ clearInterval(loopTimer); loopTimer = null; }
+  // отключаем звук мгновенно: перекрываем мастер-гейн
+  if(loopGain && audioCtx){
+    try{
+      loopGain.gain.cancelScheduledValues(audioCtx.currentTime);
+      loopGain.gain.setValueAtTime(0, audioCtx.currentTime);
+    }catch(e){}
+  }
+  loopNodes = [];
+  const btn = document.getElementById('playLoopBtn');
+  btn.innerText = '▶ Сыграть за меня (30 сек)';
+  if(resetUI){
+    const prog = document.getElementById('soundProgress');
+    prog.classList.remove('active');
+    prog.querySelector('i').style.width = '0%';
+  }
+}
+
+function playLoop30(){
+  if(loopPlaying){
+    stopLoop(true);
+    return;
+  }
+  const ctx = getCtx();
+  loopPlaying = true;
+
+  // мастер-гейн для мгновенной остановки
+  loopGain = ctx.createGain();
+  loopGain.gain.value = 1;
+  loopGain.connect(ctx.destination);
+
+  const start = ctx.currentTime + 0.05;
+  const pattern = PATTERNS[currentStyle];
+
+  // планировщик — все шаги на 30 сек вперёд, но через мастер-гейн
+  // (при остановке гейн уходит в 0, звук прекращается)
+  const origDest = ctx.destination;
+  const tempDest = loopGain; // звуки пойдут в loopGain
+
+  // Временно подменяем destination для SOUNDS через обёртку не выйдет,
+  // поэтому планируем вручную с явным подключением к loopGain.
+  // Простейший путь: клонируем функции с параметром dest.
+  function connectTo(dest){
+    return {
+      kick(t){ const o=ctx.createOscillator(), g=ctx.createGain(); o.type='sine';
+        o.frequency.setValueAtTime(150,t); o.frequency.exponentialRampToValueAtTime(45,t+0.14);
+        g.gain.setValueAtTime(0.9,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.28);
+        o.connect(g).connect(dest); o.start(t); o.stop(t+0.3); },
+      snare(t){ const n=ctx.createBufferSource(); n.buffer=getNoise(ctx);
+        const nf=ctx.createBiquadFilter(); nf.type='highpass'; nf.frequency.value=1200;
+        const ng=ctx.createGain(); ng.gain.setValueAtTime(0.55,t); ng.gain.exponentialRampToValueAtTime(0.001,t+0.18);
+        n.connect(nf).connect(ng).connect(dest); n.start(t); n.stop(t+0.2);
+        const o=ctx.createOscillator(), og=ctx.createGain(); o.type='triangle';
+        o.frequency.setValueAtTime(190,t); o.frequency.exponentialRampToValueAtTime(120,t+0.1);
+        og.gain.setValueAtTime(0.35,t); og.gain.exponentialRampToValueAtTime(0.001,t+0.12);
+        o.connect(og).connect(dest); o.start(t); o.stop(t+0.14); },
+      hat(t){ const n=ctx.createBufferSource(); n.buffer=getNoise(ctx);
+        const nf=ctx.createBiquadFilter(); nf.type='highpass'; nf.frequency.value=7000;
+        const ng=ctx.createGain(); ng.gain.setValueAtTime(0.25,t); ng.gain.exponentialRampToValueAtTime(0.001,t+0.06);
+        n.connect(nf).connect(ng).connect(dest); n.start(t); n.stop(t+0.08); },
+      tom(t){ const o=ctx.createOscillator(), g=ctx.createGain(); o.type='sine';
+        o.frequency.setValueAtTime(220,t); o.frequency.exponentialRampToValueAtTime(90,t+0.25);
+        g.gain.setValueAtTime(0.7,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.3);
+        o.connect(g).connect(dest); o.start(t); o.stop(t+0.32); },
+      crash(t){ const n=ctx.createBufferSource(); n.buffer=getNoise(ctx);
+        const nf=ctx.createBiquadFilter(); nf.type='highpass'; nf.frequency.value=4000;
+        const ng=ctx.createGain(); ng.gain.setValueAtTime(0.4,t); ng.gain.exponentialRampToValueAtTime(0.001,t+0.9);
+        n.connect(nf).connect(ng).connect(dest); n.start(t); n.stop(t+1.0); }
+    };
+  }
+  const play = connectTo(tempDest);
+
+  for(let bar=0; bar<TOTAL_SEC; bar++){
+    const barStart = start + bar;
+    pattern.forEach(p=>{
+      const t = barStart + p.s * STEP;
+      if(t < start + TOTAL_SEC) play[p.k](t);
+    });
+    if(bar % 4 === 0) play.crash(barStart);
+  }
+
+  const btn = document.getElementById('playLoopBtn');
+  btn.innerText = '⏹ Остановить';
+
+  const prog = document.getElementById('soundProgress');
+  const bar = prog.querySelector('i');
+  prog.classList.add('active');
+  const t0 = performance.now();
+  loopTimer = setInterval(()=>{
+    if(!loopPlaying){ clearInterval(loopTimer); loopTimer = null; return; }
+    const elapsed = (performance.now() - t0) / 1000;
+    const pct = Math.min(100, (elapsed / TOTAL_SEC) * 100);
+    bar.style.width = pct + '%';
+    if(elapsed >= TOTAL_SEC){
+      stopLoop(true);
+    }
+  }, 100);
+}
+
+document.getElementById('playLoopBtn').addEventListener('click', playLoop30);
+
+/* скачать WAV (рендер 30 сек в OfflineAudioContext) */
+async function renderLoopWav(){
+  const sampleRate = 44100;
+  const offline = new OfflineAudioContext(2, sampleRate * TOTAL_SEC, sampleRate);
+
+  function mkNoise(ctx){
+    const len = ctx.sampleRate * 2;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i] = Math.random()*2-1;
+    return buf;
+  }
+  const nbuf = mkNoise(offline);
+
+  function kick(ctx, t){
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type='sine'; o.frequency.setValueAtTime(150,t);
+    o.frequency.exponentialRampToValueAtTime(45,t+0.14);
+    g.gain.setValueAtTime(0.9,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.28);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t+0.3);
+  }
+  function snare(ctx, t){
+    const n = ctx.createBufferSource(); n.buffer = nbuf;
+    const nf = ctx.createBiquadFilter(); nf.type='highpass'; nf.frequency.value=1200;
+    const ng = ctx.createGain(); ng.gain.setValueAtTime(0.55,t);
+    ng.gain.exponentialRampToValueAtTime(0.001,t+0.18);
+    n.connect(nf).connect(ng).connect(ctx.destination); n.start(t); n.stop(t+0.2);
+    const o = ctx.createOscillator(), og = ctx.createGain();
+    o.type='triangle'; o.frequency.setValueAtTime(190,t);
+    o.frequency.exponentialRampToValueAtTime(120,t+0.1);
+    og.gain.setValueAtTime(0.35,t); og.gain.exponentialRampToValueAtTime(0.001,t+0.12);
+    o.connect(og).connect(ctx.destination); o.start(t); o.stop(t+0.14);
+  }
+  function hat(ctx, t){
+    const n = ctx.createBufferSource(); n.buffer = nbuf;
+    const nf = ctx.createBiquadFilter(); nf.type='highpass'; nf.frequency.value=7000;
+    const ng = ctx.createGain(); ng.gain.setValueAtTime(0.25,t);
+    ng.gain.exponentialRampToValueAtTime(0.001,t+0.06);
+    n.connect(nf).connect(ng).connect(ctx.destination); n.start(t); n.stop(t+0.08);
+  }
+  function tom(ctx, t){
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type='sine'; o.frequency.setValueAtTime(220,t);
+    o.frequency.exponentialRampToValueAtTime(90,t+0.25);
+    g.gain.setValueAtTime(0.7,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.3);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t+0.32);
+  }
+  function crash(ctx, t){
+    const n = ctx.createBufferSource(); n.buffer = nbuf;
+    const nf = ctx.createBiquadFilter(); nf.type='highpass'; nf.frequency.value=4000;
+    const ng = ctx.createGain(); ng.gain.setValueAtTime(0.4,t);
+    ng.gain.exponentialRampToValueAtTime(0.001,t+0.9);
+    n.connect(nf).connect(ng).connect(ctx.destination); n.start(t); n.stop(t+1.0);
+  }
+  const map = { kick, snare, hat, tom, crash };
+  const pattern = PATTERNS[currentStyle];
+
+  for(let bar=0; bar<TOTAL_SEC; bar++){
+    const barStart = bar;
+    pattern.forEach(p=>{
+      map[p.k](offline, barStart + p.s * STEP);
+    });
+    if(bar % 4 === 0) crash(offline, barStart);
+  }
+
+  const rendered = await offline.startRendering();
+  return audioBufferToWav(rendered);
+}
+
+function audioBufferToWav(buffer){
+  const numCh = buffer.numberOfChannels;
+  const len = buffer.length;
+  const sampleRate = buffer.sampleRate;
+  const dataL = buffer.getChannelData(0);
+  const dataR = numCh > 1 ? buffer.getChannelData(1) : dataL;
+  const bytesPerSample = 2;
+  const blockAlign = numCh * bytesPerSample;
+  const dataSize = len * blockAlign;
+  const bufferSize = 44 + dataSize;
+  const ab = new ArrayBuffer(bufferSize);
+  const view = new DataView(ab);
+  const writeStr = (off, s)=>{ for(let i=0;i<s.length;i++) view.setUint8(off+i, s.charCodeAt(i)); };
+  writeStr(0,'RIFF'); view.setUint32(4, 36 + dataSize, true); writeStr(8,'WAVE');
+  writeStr(12,'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, numCh, true); view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true); view.setUint16(34, 16, true);
+  writeStr(36,'data'); view.setUint32(40, dataSize, true);
+
+  let offset = 44;
+  for(let i=0;i<len;i++){
+    const l = Math.max(-1, Math.min(1, dataL[i]));
+    const r = Math.max(-1, Math.min(1, dataR[i]));
+    view.setInt16(offset, l < 0 ? l*0x8000 : l*0x7FFF, true); offset += 2;
+    view.setInt16(offset, r < 0 ? r*0x8000 : r*0x7FFF, true); offset += 2;
+  }
+  return new Blob([ab], {type:'audio/wav'});
+}
+
+document.getElementById('downloadWavBtn').addEventListener('click', async ()=>{
+  const btn = document.getElementById('downloadWavBtn');
+  const old = btn.innerText;
+  btn.innerText = '⏳ Рендер...';
+  try{
+    const blob = await renderLoopWav();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `zhivoy-klik-${currentStyle}-30s.wav`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 3000);
+    btn.innerText = '✅ Скачано';
+  }catch(err){
+    console.error(err);
+    btn.innerText = '⚠ Ошибка';
+  }
+  setTimeout(()=>btn.innerText = old, 2500);
+});
+
+/* старт */
+renderCube();
+</script>
+</body>
+</html>
