@@ -170,7 +170,7 @@
   .how .step:hover{transform:translateY(-2px); box-shadow:0 8px 20px rgba(0,0,0,.3);}
   .how .step b{color:var(--yellow);}
 
-  /* === ПОДВАЛ (в стиле «Живого клика») === */
+  /* === ПОДВАЛ === */
   .site-footer{
     margin-top:28px; padding:20px 16px; border:1px solid var(--line); border-radius:var(--radius);
     background:rgba(24,24,37,.82); backdrop-filter:blur(10px);
@@ -218,26 +218,26 @@
     .sound-actions .btn{flex:1 1 100%}
   }
 
-  /* === ПЛАВАЮЩАЯ КНОПКА TELEGRAM === */
+  /* === TELEGRAM FAB (усиленный) === */
   .tg-fab{
-    position:fixed; right:18px; bottom:18px; z-index:9999;
-    width:56px; height:56px; border-radius:50%; border:none; cursor:pointer;
-    background:#229ED9; color:#fff; display:flex; align-items:center; justify-content:center;
-    box-shadow:0 10px 24px rgba(0,0,0,.45), 0 0 0 4px rgba(34,158,217,.18);
-    transition:transform .15s ease, box-shadow .15s ease;
+    position:fixed !important; right:18px !important; bottom:18px !important; z-index:2147483000 !important;
+    width:56px !important; height:56px !important; border-radius:50% !important; border:none !important; cursor:pointer !important;
+    background:#229ED9 !important; color:#fff !important; display:flex !important; align-items:center !important; justify-content:center !important;
+    box-shadow:0 10px 24px rgba(0,0,0,.45), 0 0 0 4px rgba(34,158,217,.18) !important;
+    transition:transform .15s ease, box-shadow .15s ease !important;
   }
-  .tg-fab:hover{transform:translateY(-3px) scale(1.04); box-shadow:0 14px 30px rgba(0,0,0,.5), 0 0 0 6px rgba(34,158,217,.22);}
+  .tg-fab:hover{transform:translateY(-3px) scale(1.04); box-shadow:0 14px 30px rgba(0,0,0,.5), 0 0 0 6px rgba(34,158,217,.22) !important;}
   .tg-fab svg{width:28px; height:28px; fill:#fff;}
   .tg-pop{
-    position:fixed; right:18px; bottom:86px; z-index:9998;
-    width:280px; max-width:calc(100vw - 36px);
-    background:rgba(24,24,37,.96); backdrop-filter:blur(10px);
-    border:1px solid var(--line); border-radius:14px; padding:14px;
-    box-shadow:0 16px 40px rgba(0,0,0,.55);
-    transform:translateY(10px) scale(.96); opacity:0; pointer-events:none;
-    transition:opacity .18s ease, transform .18s ease;
+    position:fixed !important; right:18px !important; bottom:86px !important; z-index:2147483001 !important;
+    width:280px !important; max-width:calc(100vw - 36px) !important;
+    background:rgba(24,24,37,.96) !important; backdrop-filter:blur(10px) !important;
+    border:1px solid var(--line) !important; border-radius:14px !important; padding:14px !important;
+    box-shadow:0 16px 40px rgba(0,0,0,.55) !important;
+    transform:translateY(10px) scale(.96) !important; opacity:0 !important; pointer-events:none !important;
+    transition:opacity .18s ease, transform .18s ease !important;
   }
-  .tg-pop.open{opacity:1; transform:translateY(0) scale(1); pointer-events:auto;}
+  .tg-pop.open{opacity:1 !important; transform:translateY(0) scale(1) !important; pointer-events:auto !important;}
   .tg-pop-head{display:flex; gap:10px; align-items:center; margin-bottom:8px;}
   .tg-ava{width:40px; height:40px; border-radius:50%; background:#229ED9; display:flex; align-items:center; justify-content:center; font-weight:800; color:#fff;}
   .tg-pop-name{font-weight:800; font-size:14px;}
@@ -572,7 +572,6 @@ window.addEventListener('mousemove', (e)=>{
   document.documentElement.style.setProperty('--my', e.clientY + 'px');
 });
 
-/* Форма FormSubmit — скрытые поля обновляются при рендере и отправке */
 document.getElementById('leadForm').addEventListener('submit', ()=>{
   syncHiddenFields();
 });
@@ -580,12 +579,8 @@ document.getElementById('leadForm').addEventListener('submit', ()=>{
 /* ================== TELEGRAM FAB ================== */
 const tgFab = document.getElementById('tgFab');
 const tgPop = document.getElementById('tgPop');
-tgFab.addEventListener('click', ()=>{
-  tgPop.classList.toggle('open');
-});
-document.getElementById('tgPopClose').addEventListener('click', ()=>{
-  tgPop.classList.remove('open');
-});
+tgFab.addEventListener('click', ()=> tgPop.classList.toggle('open'));
+document.getElementById('tgPopClose').addEventListener('click', ()=> tgPop.classList.remove('open'));
 document.addEventListener('click', (e)=>{
   if(!tgPop.classList.contains('open')) return;
   if(tgPop.contains(e.target) || tgFab.contains(e.target)) return;
@@ -594,6 +589,8 @@ document.addEventListener('click', (e)=>{
 
 /* ================== ЗВУК ================== */
 let audioCtx = null;
+let unlocked = false;
+
 function ensureCtx(){
   if(!audioCtx){
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -603,9 +600,21 @@ function ensureCtx(){
   if(audioCtx.state === 'suspended') audioCtx.resume().catch(()=>{});
   return audioCtx;
 }
+
 function unlockAudio(){
   const ctx = ensureCtx();
-  if(ctx && ctx.state === 'suspended') ctx.resume().catch(()=>{});
+  if(!ctx) return;
+  if(ctx.state === 'suspended') ctx.resume().catch(()=>{});
+  if(!unlocked){
+    try{
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+      unlocked = true;
+    }catch(e){}
+  }
 }
 document.addEventListener('pointerdown', unlockAudio, {passive:true});
 document.addEventListener('touchstart', unlockAudio, {passive:true});
@@ -704,6 +713,7 @@ document.querySelectorAll('.style-btn').forEach(btn=>{
 document.querySelectorAll('.pad').forEach(pad=>{
   const handler = (ev)=>{
     ev.preventDefault();
+    unlockAudio();
     const ctx = ensureCtx();
     if(!ctx){ note('Звук не поддерживается на этом устройстве'); return; }
     if(ctx.state === 'suspended'){
@@ -765,6 +775,7 @@ function stopLoop(resetUI = true){
 
 async function playLoop30(){
   if(loopPlaying){ stopLoop(true); return; }
+  unlockAudio();
   const ctx = ensureCtx();
   if(!ctx){ note('Звук не поддерживается на этом устройстве'); return; }
   try{ if(ctx.state === 'suspended') await ctx.resume(); }catch(e){}
